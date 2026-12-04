@@ -1,0 +1,27 @@
+# Model serving image (stage 6). It serves an exported model (see `make export-model`) from the
+# mounted /models folder, so it needs no MLflow server. The scikit-learn version is pinned in
+# pyproject.toml (extra "serve") to match training: a pickled model is version-sensitive.
+FROM python:3.11-slim
+
+# Add ",ml" (EXTRAS=serve,ml) to also load models straight from an MLflow server.
+ARG EXTRAS=serve
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY src/ ./src/
+RUN pip install --no-cache-dir ".[${EXTRAS}]"
+
+RUN useradd --create-home --uid 10001 api \
+    && mkdir -p /models \
+    && chown api /models
+USER api
+
+ENV MODEL_URI=/models
+EXPOSE 8000
+
+# /health answers 503 while no model is loaded, so the container is "unhealthy" until it is.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=5 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+
+CMD ["uvicorn", "airbnb_ops.serving.app:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -4,15 +4,23 @@ from pathlib import Path
 
 import pytest
 
-try:  # the ML tests need the optional `ml` extra
+# Optional extras: the ML tests need `ml`, the API tests need `serve`. Without them the files
+# are not collected, so the plain `pytest` run stays light.
+collect_ignore_glob: list[str] = []
+try:
     import sklearn  # noqa: F401
 except ImportError:
-    collect_ignore_glob = ["test_ml_*.py", "test_mlflow_tracker.py"]
+    collect_ignore_glob += ["test_ml_*.py", "test_mlflow_tracker.py"]
 else:
     try:
         import mlflow  # noqa: F401
     except ImportError:
-        collect_ignore_glob = ["test_mlflow_tracker.py"]
+        collect_ignore_glob += ["test_mlflow_tracker.py"]
+try:
+    import fastapi  # noqa: F401
+    import httpx  # noqa: F401
+except ImportError:
+    collect_ignore_glob += ["test_api_*.py"]
 
 FIXTURES = Path(__file__).parent / "fixtures" / "mini_city"
 FIXTURES_ML = Path(__file__).parent / "fixtures" / "mini_city_ml"

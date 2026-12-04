@@ -299,6 +299,63 @@ def compare_runs(
     console.print(runs[present].round(4).to_string(index=False), markup=False)
 
 
+@app.command("export-model")
+def export_model(
+    output_dir: Path = typer.Option(Path("models"), help="Export root (gitignored)."),
+    run_id: str | None = typer.Option(
+        None, help="Run to export (default: the clean run tagged selected_for_serving)."
+    ),
+) -> None:
+    """Export the selected model so the API can serve it without an MLflow server."""
+    _ml_or_exit()
+    from .serving.export import export_selected_model
+    from .serving.settings import ServingSettings
+
+    settings = ServingSettings.from_env()
+    try:
+        target = export_selected_model(settings, output_dir, run_id)
+    except Exception as exc:  # noqa: BLE001 - any failure gets the same hint
+        console.print(f"[red]Export failed:[/red] {type(exc).__name__}: {exc}")
+        console.print("Is MLflow running (`make mlflow-up`) and was `make experiments` run?")
+        raise typer.Exit(code=1) from exc
+    console.print(f"[green]Exported[/green] to {target}")
+    console.print(f"Serve it with MODEL_URI={output_dir} (the folder has a selected.txt pointer).")
+
+
+@app.command("serve")
+def serve(
+    host: str = typer.Option("127.0.0.1", help="Bind address."),
+    port: int = typer.Option(8000, help="Port."),
+    reload: bool = typer.Option(False, "--reload", help="Restart on code changes."),
+) -> None:
+    """Run the API with uvicorn (Swagger at /docs). Needs the `serve` extra."""
+    try:
+        import uvicorn
+    except ImportError as exc:
+        console.print("[red]uvicorn missing.[/red] Install with: pip install '.[serve]'")
+        raise typer.Exit(code=1) from exc
+    uvicorn.run("airbnb_ops.serving.app:app", host=host, port=port, reload=reload)
+
+
+@app.command("api-smoke")
+def api_smoke(
+    url: str = typer.Option("http://localhost:8000", help="Base URL of the running API."),
+    examples_dir: Path = typer.Option(Path("api_examples"), help="The request example files."),
+) -> None:
+    """Send the example requests to a running API and check the answers."""
+    from rich.markup import escape
+
+    from .serving.smoke import run_smoke
+
+    results = run_smoke(url, examples_dir)
+    for r in results:
+        mark = "[green]ok[/green]  " if r.ok else "[red]FAIL[/red]"
+        detail = escape(r.detail)
+        console.print(f"{mark} {r.name}: HTTP {r.status} (expected {r.expected}) {detail}")
+    if not all(r.ok for r in results):
+        raise typer.Exit(code=1)
+
+
 @app.command("create-reader")
 def create_reader() -> None:
     """Create or update the read-only Postgres role Metabase connects with."""
