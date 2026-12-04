@@ -9,3 +9,7 @@ reports
 tests
 notebooks
 screenshots
+models
+mlruns
+mlartifacts
+api_examples

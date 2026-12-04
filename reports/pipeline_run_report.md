@@ -1,6 +1,6 @@
 # Pipeline Run Report
 
-- Run at (UTC): 2026-11-28T11:10:21+00:00
+- Run at (UTC): 2026-12-03T11:23:53+00:00
 - Input listings: 8
 - Output neighbourhoods: 5
 - Neighbourhoods with unknown segment: 0

@@ -1,6 +1,6 @@
-# Airbnb MLOps Stack
+# Airbnb MLOps Platform
 
-[![ci](https://github.com/mbsoroush/Airbnb-MLOps-Stack/actions/workflows/ci.yml/badge.svg)](https://github.com/mbsoroush/Airbnb-MLOps-Stack/actions/workflows/ci.yml)
+[![ci](https://github.com/mbsoroush/Airbnb-MLOps-Platform/actions/workflows/ci.yml/badge.svg)](https://github.com/mbsoroush/Airbnb-MLOps-Platform/actions/workflows/ci.yml)
 
 A small, production-minded MLOps platform built around public Airbnb data: reproducible
 ingestion, PII handling, validated analytics, SQL performance tuning, a dashboard defined as
@@ -15,8 +15,8 @@ experiments.
 | 2. Analytics and BI | baseline query, `EXPLAIN ANALYZE`, materialized view, indexes, benchmark; Metabase dashboard provisioned from code | done |
 | 3. Orchestration | Airflow DAG: refresh, validate, branch, report | done |
 | 4. Feature dataset | extended ingest, versioned feature datasets v1/v2, validation, PII audit | done |
-| 5. Experiment tracking | MLflow runs, leakage and baseline controls, final-model selection, grouped comparisons | built, verify with `make experiments` |
-| 6. Model serving | FastAPI service with validated input | planned |
+| 5. Experiment tracking | MLflow runs, leakage and baseline controls, final-model selection, grouped comparisons | done |
+| 6. Model serving | FastAPI service: validated input, leakage fields rejected, offline model export, Docker | done |
 
 ## Architecture
 
@@ -32,6 +32,7 @@ flowchart LR
     C --> I[data/features<br/>versioned feature dataset, DVC<br/>validation + PII audit]
     I --> J[MLflow runs<br/>leaky, dummy, logistic, forest<br/>grouped comparisons]
     J --> K[selected clean model<br/>tagged selected_for_serving]
+    K --> L[FastAPI service<br/>/predict, /health, Swagger]
     H[CI: lint, tests, DAG run] -.-> B
 ```
 
@@ -51,6 +52,11 @@ make features-v2        # comparison dataset with a later cutoff
 make mlflow-up          # local MLflow server on http://localhost:5001 (dev setup, no auth)
 make experiments        # train and log every run on v1, select the final model, write the report
 make compare-runs       # the run comparison table from mlflow.search_runs
+
+make export-model       # write the selected model to ./models (served without MLflow)
+make api                # run the API locally, Swagger at http://127.0.0.1:8000/docs
+make api-smoke          # send the example requests in api_examples/ to the running API
+make api-up             # run the API in Docker on port 8000
 
 make test-db            # full tests incl. database ones (separate airbnb_test database)
 make perf               # EXPLAIN ANALYZE + benchmark -> reports/sql_performance.md
@@ -311,6 +317,66 @@ and, if needed, `MLFLOW_TRACKING_USERNAME` / `MLFLOW_TRACKING_PASSWORD` in the s
 the real column contract (`tests/ml_synthetic.py`); only `mlflow_tracker.py` imports MLflow, and a
 separate test uses a file-based MLflow store. CI runs them in their own `ml` job.
 
+## Model serving (stage 6)
+
+A FastAPI service in front of the model selected in stage 5. Swagger is at `/docs`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /` | pointers to the docs and the other endpoints |
+| `GET /health` | **200** when the model is loaded, **503** with the reason when it is not |
+| `GET /model-info` | the served run, its dataset version and hash, the decision threshold and where it came from, metrics, and the scikit-learn version it was trained with against the one serving it |
+| `POST /predict` | one listing: `prediction`, `prediction_label`, `probability`, `threshold` |
+| `POST /predict-batch` | 1 to 100 listings in `records`; results keep the request order |
+
+**Input contract.** `ListingFeatures` is written by hand (so Swagger and the errors stay
+readable) and has exactly the 26 model-input columns of the dataset contract. A test compares it
+with the metadata of a built dataset (same fields, same order, same nullability), so the API and
+the dataset cannot drift apart. Fields are required; those the data can lack (`listing_price`,
+`bedrooms`, review statistics and so on) may be `null`, and the model pipeline imputes them.
+Types are strict: `"2"` is not accepted for a number, and `1` is not accepted for a boolean.
+
+**Leakage is refused.** `extra="forbid"`: audit and label-window fields (`listing_id`,
+`cutoff_date`, `dataset_version`, `future_*`, `high_demand_proxy`) and the pseudonymised keys
+are rejected, as is anything unknown. A 422 names them in `forbidden_fields`, `unknown_fields`,
+`missing_fields` and `invalid_fields` (with the batch record index) and never echoes the values
+that were sent.
+
+**Where the model comes from.** The service never crashes at start: it tries `MODEL_URI` (a path,
+or a `runs:/` or `models:/` URI), then `MLFLOW_RUN_ID`, then the clean run tagged
+`selected_for_serving`, then the exported model in `./models`; if all fail it stays up and
+`/health` and `/predict` answer 503 with each reason. The decision threshold is the selected run's
+own `threshold` parameter; `PREDICTION_THRESHOLD` overrides it. The positive class is found
+through `classes_`, and the request is turned into a DataFrame in exactly the training column
+order, so the pipeline casts and imputes it exactly as in training.
+
+**Offline export.** `make export-model` writes the selected model to `models/<run_id>/`
+(`model.joblib` plus `export.json` with its sha256 and run metadata) and a `selected.txt`
+pointer; `models/` is git-ignored. The API checks the sha256 before loading, and the Docker image
+mounts the folder read-only, so it needs no MLflow server. Pickled models are version-sensitive:
+the `serve` and `ml` extras pin the same scikit-learn, the run records its version, and
+`/model-info` reports a mismatch. Only load exports you created yourself.
+
+**Docker.** `Dockerfile.api` (non-root user, health check, port 8000) and the `api` compose
+service. After code changes rebuild with `docker compose build api`. To load from MLflow instead
+build with `API_EXTRAS=serve,ml` and set `API_MODEL_URI=` empty.
+
+**Tests.** The API is tested with a fake model that has `predict_proba` and `classes_` and
+FastAPI's `TestClient` (no MLflow, no database): the five request files in `api_examples/`, a
+missing model (503), batch limits, strict types, null handling, every forbidden field by name,
+threshold override and a model that fails (500). A separate test exports and serves a real
+trained pipeline. CI runs them in an `api` job that also builds the image and checks that the
+container starts without a model and reports it.
+
+**Selected run.** `v5_random_forest`, run id `72d067b78ad94d3096276f59f37e5e95` on the author's
+tracking server; `make experiments` creates your own, and `make export-model` serves whichever run
+is tagged `selected_for_serving`. The six Swagger screenshots are listed in
+`screenshots/api/README.md`.
+
+**What the predictions mean.** The target is a low-availability proxy (booked or blocked by the
+host), and the strongest input comes from the same forward-looking calendar as the label, so a
+probability from this API is not a forecast of real bookings. See the limitations above.
+
 ## Design decisions
 
 - **PII never enters the warehouse.** Only needed columns are read (names and free text such
@@ -339,7 +405,7 @@ Raw city files are not committed.
 ## Layout
 
 ```
-src/airbnb_ops/   package (cli, pii, transform, validate, analytics, ingest/, features/, ml/, metabase/)
+src/airbnb_ops/   package (cli, pii, transform, validate, analytics, ingest/, features/, ml/, serving/, metabase/)
 src/airbnb_ops/sql/  core schema, baseline query, materialized view
 tests/            unit tests + fixtures (database tests need Postgres)
 reports/          generated performance reports and plan notes

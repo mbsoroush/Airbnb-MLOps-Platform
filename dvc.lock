@@ -13,9 +13,9 @@ stages:
       size: 176
     - path: src/airbnb_ops
       hash: md5
-      md5: bd7d13f598d7e068bf68c3e044a19ded.dir
-      size: 462205
-      nfiles: 116
+      md5: fd2c424f6ba0662bbbf6c30565d7aa3c.dir
+      size: 573107
+      nfiles: 140
     outs:
     - path: data/processed/airbnb_neighbourhood_summary.csv
       hash: md5
@@ -23,7 +23,7 @@ stages:
       size: 446
     - path: reports/pipeline_run_report.md
       hash: md5
-      md5: c65cfbd2714ba1deb750b77e390bd6f0
+      md5: 71df80dfdbebd73893a022baaca58da0
       size: 989
   build_features_v1:
     cmd: airbnb-ops build-features --version v1
@@ -42,8 +42,8 @@ stages:
       size: 28123796
     - path: src/airbnb_ops/features
       hash: md5
-      md5: 92dabe36b5cf6b37a01d261b6b9fdede.dir
-      size: 117225
+      md5: 7bb54b94187f9e5e80b9e3a38fb4cbe3.dir
+      size: 118170
       nfiles: 24
     - path: src/airbnb_ops/sql
       hash: md5
@@ -61,8 +61,8 @@ stages:
       size: 298807
     - path: data/features/listing_availability_features_v1_metadata.json
       hash: md5
-      md5: 29d2a20ddf47cbad4f25e0087fefac55
-      size: 9906
+      md5: a6bca7653cd71eee89ceb85ef3dec87e
+      size: 10358
     - path: 
         data/features/listing_availability_features_v1_validation_report.json
       hash: md5
@@ -93,8 +93,8 @@ stages:
       size: 28123796
     - path: src/airbnb_ops/features
       hash: md5
-      md5: 92dabe36b5cf6b37a01d261b6b9fdede.dir
-      size: 117225
+      md5: 7bb54b94187f9e5e80b9e3a38fb4cbe3.dir
+      size: 118170
       nfiles: 24
     - path: src/airbnb_ops/sql
       hash: md5
@@ -112,8 +112,8 @@ stages:
       size: 290706
     - path: data/features/listing_availability_features_v2_metadata.json
       hash: md5
-      md5: b958b9d6973b4574f90d48bc60f0894c
-      size: 9945
+      md5: 92e75796e5493a9e86e14ef5e373f339
+      size: 10397
     - path: 
         data/features/listing_availability_features_v2_validation_report.json
       hash: md5

@@ -142,6 +142,24 @@ services:
       retries: 10
       start_period: 30s
 
+  # Model serving (stage 6). Serves the model exported by `make export-model` from ./models, so
+  # it needs no MLflow server. After code changes rebuild with `docker compose build api`.
+  # /health answers 503 until a model is loaded; Swagger is at http://localhost:8000/docs.
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      args:
+        EXTRAS: ${API_EXTRAS:-serve}
+    environment:
+      MODEL_URI: ${API_MODEL_URI:-/models}
+      MLFLOW_TRACKING_URI: ${API_MLFLOW_TRACKING_URI:-http://mlflow:5000}
+      PREDICTION_THRESHOLD: ${PREDICTION_THRESHOLD:-}
+    ports:
+      - "${API_HOST_PORT:-8000}:8000"
+    volumes:
+      - ./models:/models:ro
+
 volumes:
   pgdata:
   airflow-home:

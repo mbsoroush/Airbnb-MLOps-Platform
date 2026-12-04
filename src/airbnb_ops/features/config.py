@@ -57,6 +57,24 @@ LABEL_ONLY_COLUMNS: tuple[str, ...] = (
     "high_demand_proxy",
 )
 
+# Inputs that may be null in a request (and can be missing in the source data). The model
+# pipeline imputes them. Every other input is required and non-null.
+NULLABLE_COLUMNS: tuple[str, ...] = (
+    "bedrooms",
+    "beds",
+    "bathrooms",
+    "listing_price",
+    "total_reviews_before_cutoff",
+    "unique_reviewers_before_cutoff",
+    "avg_comment_len_before_cutoff",
+    "max_comment_len_before_cutoff",
+    "days_since_last_review",
+    "avg_minimum_nights_calendar_last_90d",
+    "avg_maximum_nights_calendar_last_90d",
+    "avg_minimum_nights_calendar_last_30d",
+    "avg_maximum_nights_calendar_last_30d",
+)
+
 # How the model input columns are treated by the model pipeline. The pipeline implements
 # exactly this, and it is written into the dataset metadata so that training and serving read
 # the same contract.

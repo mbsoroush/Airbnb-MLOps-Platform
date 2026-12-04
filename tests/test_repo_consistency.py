@@ -38,7 +38,8 @@ def test_readme_status_table_lists_six_numbered_stages():
 def test_no_course_wording_in_visible_files():
     pattern = re.compile(r"\b(HW\s?\d+\w*|exercise)\b", re.IGNORECASE)
     files = [ROOT / n for n in ("README.md", "Makefile", "docker-compose.yml", ".env.example",
-                                "dvc.yaml", "Dockerfile", "Dockerfile.mlflow", "pyproject.toml")]
+                                "dvc.yaml", "Dockerfile", "Dockerfile.mlflow", "Dockerfile.api",
+                                "pyproject.toml")]
     files += sorted((ROOT / "src").rglob("*.py")) + sorted((ROOT / "src").rglob("*.sql"))
     files += sorted((ROOT / "reports").glob("*.md")) + sorted((ROOT / "dags").glob("*.py"))
     offenders = [f.name for f in files if pattern.search(f.read_text(encoding="utf-8"))]
@@ -60,6 +61,48 @@ def test_sqlalchemy_is_pinned_below_2_1_for_mlflow_in_the_image_and_the_extra():
     dockerfile = _read("Dockerfile.mlflow")
     assert '"sqlalchemy>=2.0,<2.1"' in dockerfile
     assert '"sqlalchemy>=2.0,<2.1"' in _read("pyproject.toml")
+
+
+def test_serve_and_ml_extras_pin_the_same_scikit_learn_and_pandas_range():
+    text = _read("pyproject.toml")
+    ml = re.search(r"^ml = \[(.*?)^\]", text, re.S | re.M).group(1)
+    serve = re.search(r"^serve = \[(.*?)^\]", text, re.S | re.M).group(1)
+    for pattern in (r'"scikit-learn==[\d.]+"', r'"pandas>=[\d.]+,<\d+"'):
+        assert re.search(pattern, ml).group(0) == re.search(pattern, serve).group(0)
+    assert "fastapi" in serve and "mlflow" not in serve
+
+
+def test_the_api_image_runs_as_a_non_root_user_with_a_health_check():
+    dockerfile = _read("Dockerfile.api")
+    assert re.search(r"^USER \w+", dockerfile, re.M) and "USER root" not in dockerfile
+    assert "HEALTHCHECK" in dockerfile and "ARG EXTRAS=serve" in dockerfile
+    assert "--host\", \"0.0.0.0" in dockerfile and "EXPOSE 8000" in dockerfile
+    assert "COPY models" not in dockerfile
+
+
+def test_the_api_service_mounts_the_export_read_only_and_models_stay_out_of_images():
+    compose = _read("docker-compose.yml")
+    assert "dockerfile: Dockerfile.api" in compose
+    assert "${API_HOST_PORT:-8000}:8000" in compose
+    assert "./models:/models:ro" in compose
+    assert "EXTRAS: ${API_EXTRAS:-serve}" in compose
+    ignored = _read(".dockerignore").splitlines()
+    assert "models" in ignored and "mlruns" in ignored
+
+
+def test_makefile_has_the_serving_targets_and_ci_has_an_api_job():
+    make = _read("Makefile")
+    for target in ("export-model:", "api:", "api-up:", "api-smoke:", "api-build:"):
+        assert re.search(rf"^{re.escape(target)}", make, re.M), target
+    ci = _read(".github/workflows/ci.yml")
+    assert re.search(r"^  api:", ci, re.M) and "docker build -f Dockerfile.api" in ci
+
+
+def test_the_six_swagger_screenshots_are_listed_with_the_expected_names():
+    text = _read("screenshots/api/README.md")
+    for name in ("01_docs_all_endpoints", "02_predict_schema", "03_predict_success",
+                 "04_predict_validation_error", "05_batch_predict_success", "06_model_info"):
+        assert f"{name}.png" in text
 
 
 def test_generated_and_local_ml_files_are_ignored_by_git():

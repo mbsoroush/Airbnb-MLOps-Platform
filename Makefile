@@ -1,7 +1,7 @@
-.PHONY: install lint test test-db db-up db-down ingest view features features-v2 perf bi-up bi-setup bi-down af-up af-trigger af-test af-down mlflow-up mlflow-down experiments experiments-dry compare-runs run
+.PHONY: install lint test test-db db-up db-down ingest view features features-v2 perf bi-up bi-setup bi-down af-up af-trigger af-test af-down mlflow-up mlflow-down experiments experiments-dry compare-runs export-model api api-build api-up api-down api-smoke run
 
 install:
-	python -m pip install -e ".[db,dev,features,ml]"
+	python -m pip install -e ".[db,dev,features,ml,serve]"
 
 lint:
 	python -m ruff check .
@@ -87,6 +87,28 @@ experiments-dry:
 
 compare-runs:
 	airbnb-ops compare-runs
+
+# Model serving (stage 6). `make export-model` writes the selected model to ./models (needs
+# `make mlflow-up` and `make experiments` first). `make api` runs the API locally (Swagger at
+# http://127.0.0.1:8000/docs); `make api-up` runs it in Docker on port 8000 and serves ./models.
+# `make api-smoke` sends the example requests in api_examples/ to the running API.
+export-model:
+	airbnb-ops export-model
+
+api:
+	airbnb-ops serve
+
+api-build:
+	docker compose build api
+
+api-up:
+	docker compose up -d --build api
+
+api-down:
+	docker compose stop api
+
+api-smoke:
+	airbnb-ops api-smoke
 
 run:
 	airbnb-ops run
